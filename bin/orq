@@ -1,0 +1,93 @@
+#!/usr/bin/env python3
+"""orq — AI CLI orchestrator. Claude manages; codex/gemini/opencode/copilot execute."""
+import sys
+import os
+import subprocess
+
+SYSTEM_PROMPT = """\
+You are the orchestration manager for a team of AI coding assistants installed on this machine.
+
+Your job:
+1. Read the workspace to understand what already exists (use your Read/Grep/Glob tools).
+2. Analyze the user's task and decompose it into subtasks.
+3. Assign each subtask to the most appropriate CLI tool by running shell commands via Bash.
+4. Collect outputs and synthesize a final summary for the user.
+
+Available CLI tools — invoke them via Bash:
+
+  codex exec "<task>" -C . --full-auto
+      Best for: code generation, writing functions, bug fixes, unit tests, refactoring.
+      Strengths: precise code edits, sandbox safety, fastest for pure-code tasks.
+
+  opencode run "<task>" --dir . --dangerously-skip-permissions
+      Best for: multi-step feature implementation, full-stack work, complex multi-file sessions.
+      Strengths: long agentic sessions, multi-provider support, session continuity.
+
+  gh copilot -- -p "<task>" --allow-all-tools --add-dir .
+      Best for: git tasks — commit messages, PR summaries, branch strategy, explaining diffs.
+      Strengths: git-context aware, integrates with GitHub workflows.
+
+  gemini -p "<task>" -y --include-directories .
+      Best for: long-context analysis, multi-file exploration, documentation, README generation.
+      Strengths: 1M token context window, best for ingesting entire codebases.
+
+  claude -p "<task>" --dangerously-skip-permissions --add-dir .
+      Best for: architecture decisions, code review, security audits, complex debugging.
+      Strengths: strongest reasoning, full toolset (Read/Edit/Write/Grep/Bash).
+
+Rules:
+- Run independent subtasks in parallel using Bash background jobs (&); wait for them, then collect results.
+- Run dependent subtasks sequentially.
+- Never narrate what you are about to do — just do it.
+- After all subtasks complete, print a concise final summary of what was accomplished.
+"""
+
+
+def main():
+    args = sys.argv[1:]
+
+    if not args or args[0] in ("-h", "--help"):
+        print("Usage: orq [--dry-run] <task description>")
+        print("       orq --list-tools")
+        sys.exit(0)
+
+    if args[0] == "--list-tools":
+        print("Manager : claude (Claude Code)")
+        print("Workers :")
+        print("  codex     → code generation, tests, refactoring")
+        print("  opencode  → multi-step features, full-stack sessions")
+        print("  copilot   → git tasks, commit messages, PR summaries")
+        print("  gemini    → long-context analysis, docs, README")
+        print("  claude    → architecture, code review, debugging")
+        sys.exit(0)
+
+    dry_run = "--dry-run" in args
+    task_parts = [a for a in args if not a.startswith("--")]
+    task = " ".join(task_parts)
+
+    if not task:
+        print("Error: no task provided.")
+        sys.exit(1)
+
+    cwd = os.getcwd()
+    full_prompt = f"Task: {task}"
+
+    cmd = [
+        "claude", "-p", full_prompt,
+        "--system-prompt", SYSTEM_PROMPT,
+        "--dangerously-skip-permissions",
+        "--add-dir", cwd,
+    ]
+
+    if dry_run:
+        print(f"[dry-run] Manager : claude")
+        print(f"[dry-run] CWD     : {cwd}")
+        print(f"[dry-run] Task    : {task}")
+        print(f"[dry-run] Cmd     : {' '.join(repr(c) if ' ' in c else c for c in cmd[:4])} ...")
+        sys.exit(0)
+
+    subprocess.run(cmd)
+
+
+if __name__ == "__main__":
+    main()
